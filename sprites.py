@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Cac lop doi tuong trong game: nen sao, hat no, tau, dan, alien, boss, UFO, power-up."""
+"""Các lớp đối tượng trong game: nền sao, hạt nổ, tàu, đạn, alien, boss, UFO, power-up."""
 
 import math
 import random
@@ -10,7 +10,7 @@ import settings as S
 
 
 class Starfield:
-    """Nen sao chay voi 3 lop toc do khac nhau tao cam giac chuyen dong."""
+    """Nền sao chạy với 3 lớp tốc độ khác nhau tạo cảm giác chuyển động."""
 
     def __init__(self, count=150):
         self.stars = []
@@ -39,7 +39,7 @@ class Starfield:
 
 
 class Particle:
-    """Mot hat no bay ra va tan dan."""
+    """Một hạt nổ bay ra và tàn dần."""
 
     def __init__(self, x, y, color, speed=None, life=None, size=None):
         speed = speed if speed is not None else random.uniform(80, 320)
@@ -60,8 +60,10 @@ class Particle:
     def update(self, dt):
         self.x += self.vx * dt
         self.y += self.vy * dt
-        self.vx *= 0.98
-        self.vy *= 0.98
+        # Giảm tốc theo thời gian thực (không phụ thuộc FPS)
+        drag = 0.98 ** (dt * 60.0)
+        self.vx *= drag
+        self.vy *= drag
         self.life -= dt
 
     def draw(self, surf):
@@ -71,7 +73,7 @@ class Particle:
 
 
 class ExplosionAnim:
-    """Phat lan luot cac khung hinh no (fire00..fire19) roi tu bien mat."""
+    """Phát lần lượt các khung hình nổ (fire00..fire19) rồi tự biến mất."""
 
     def __init__(self, x, y, frames, size=96, fps=26):
         self.frames = frames or []
@@ -99,7 +101,7 @@ class ExplosionAnim:
 
 def spawn_explosion(particles, explosions, x, y, color, fire_frames,
                     size=96, count=14, speed=260):
-    """Tao vu no gop hai phan: hat tia sang + anhuyen no (neu co)."""
+    """Tạo vụ nổ gồm hai phần: hạt tia sáng + hoạt ảnh nổ (nếu có)."""
     for _ in range(count):
         particles.append(Particle(x, y, color,
                                   speed=random.uniform(speed * 0.3, speed)))
@@ -108,12 +110,13 @@ def spawn_explosion(particles, explosions, x, y, color, fire_frames,
 
 
 class Player:
-    """Tau cua nguoi choi o day man hinh."""
+    """Tàu của người chơi ở đáy màn hình."""
 
-    def __init__(self, ship_sprite, small_sprite, shield_frames=None):
+    def __init__(self, ship_sprite, small_sprite, shield_frames=None, laser_frames=None):
         self.sprite = ship_sprite
         self.small_sprite = small_sprite
         self.shield_frames = shield_frames
+        self.laser_frames = laser_frames
         self.rect = pygame.Rect(0, 0, S.PLAYER_WIDTH, S.PLAYER_HEIGHT)
         self.fx = 0.0
         self.lives = S.PLAYER_LIVES
@@ -138,7 +141,7 @@ class Player:
         return self.shield_timer > 0
 
     def update(self, dt, keys):
-        # Di chuyen trai/phai (mui ten hoac A/D)
+        # Di chuyển trái/phải (mũi tên hoặc A/D)
         if keys[pygame.K_LEFT] or keys[pygame.K_a]:
             self.fx -= S.PLAYER_SPEED * dt
         if keys[pygame.K_RIGHT] or keys[pygame.K_d]:
@@ -146,7 +149,7 @@ class Player:
         self.fx = max(0.0, min(float(S.WIDTH - self.rect.width), self.fx))
         self.rect.x = int(self.fx)
 
-        # Giam dan cac dong ho hieu luc
+        # Giảm dần các đồng hồ hiệu lực
         self.shoot_timer = max(0.0, self.shoot_timer - dt)
         self.rapid_timer = max(0.0, self.rapid_timer - dt)
         self.shield_timer = max(0.0, self.shield_timer - dt)
@@ -157,14 +160,17 @@ class Player:
         return self.shoot_timer <= 0.0
 
     def try_shoot(self):
-        """Ban dan; tra ve vien dan moi (goi xac dinh tu phia game)."""
+        """Bắn đạn nếu hết thời gian hồi; trả về viên đạn mới hoặc None."""
+        if not self.can_shoot():
+            return None
         self.shoot_timer = S.RAPID_COOLDOWN if self.rapid_active else S.SHOOT_COOLDOWN
         x = self.rect.centerx - S.PLAYER_BULLET_W // 2
         y = self.rect.top - S.PLAYER_BULLET_H
-        return Bullet(x, y, 0, -S.PLAYER_BULLET_SPEED, S.WHITE)
+        return Bullet(x, y, 0, -S.PLAYER_BULLET_SPEED, S.WHITE,
+                      frames=self.laser_frames)
 
     def hit(self):
-        """Bi ban. True = khiem chan chan dan (khong mat mang)."""
+        """Bị bắn. True = khiên đỡ được viên đạn (không mất mạng)."""
         if self.shield_timer > 0:
             self.shield_timer = 0.0
             return True
@@ -172,7 +178,7 @@ class Player:
         return False
 
     def draw(self, surf, time):
-        # nhan nhap (nhay lap lap) khi moi hoi sinh
+        # Nháy nhấp (mờ dần) khi vừa hồi sinh
         blinking = self.invincible_timer > 0 and int(time * 12) % 2 == 0
         if not blinking and self.sprite:
             surf.blit(self.sprite, self.sprite.get_rect(center=self.rect.center))
@@ -193,7 +199,7 @@ class Player:
 
 
 class Bullet:
-    """Dan cua nguoi choi hoac cua alien (co the co khung hinh laser)."""
+    """Đạn của người chơi hoặc của alien (có thể có khung hình laser)."""
 
     def __init__(self, x, y, vx, vy, color, w=None, h=None, damage=1,
                  frames=None, fps=26):
@@ -207,9 +213,11 @@ class Bullet:
         self.color = color
         self.damage = damage
         self.active = True
-        self.frames = frames
+        if frames:
+            frames = [f for f in frames if f is not None]
+        self.frames = frames or None
         self.fps = fps
-        self.anim_t = random.uniform(0, 1.0) if frames else 0.0
+        self.anim_t = random.uniform(0, 1.0) if self.frames else 0.0
 
     def update(self, dt):
         self.fx += self.vx * dt
@@ -218,7 +226,7 @@ class Bullet:
         self.rect.y = int(self.fy)
         if self.frames:
             self.anim_t += dt
-        # Ngoai man hinh -> viet
+        # Ra ngoài màn hình -> tắt
         if (self.rect.bottom < -20 or self.rect.top > S.HEIGHT + 20
                 or self.rect.right < -20 or self.rect.left > S.WIDTH + 20):
             self.active = False
@@ -237,7 +245,7 @@ class Bullet:
 
 
 class Alien:
-    """Mot enemy trong doi hinh."""
+    """Một kẻ địch trong đội hình."""
 
     def __init__(self, x, y, type_idx):
         self.rect = pygame.Rect(x, y, S.ALIEN_W, S.ALIEN_H)
@@ -246,7 +254,7 @@ class Alien:
         self.type = type_idx
         self.points = S.SCORE_BY_TYPE[type_idx]
         self.alive = True
-        self.raider = False       # alien rieng xuong tam con
+        self.raider = False       # alien tách đội hình lao xuống tấn công
         self.shoot_cd = random.uniform(0.6, 1.6)
 
     def draw(self, surf, frame, sprites):
@@ -259,12 +267,13 @@ class Alien:
 
 
 class Boss:
-    """Trum tuong xuat hien cu moi BOSS_EVERY wave."""
+    """Trùm xuất hiện cứ mỗi BOSS_EVERY wave."""
 
     def __init__(self, wave, sprite):
         self.sprite = sprite
         w, h = sprite.get_size()
-        self.rect = pygame.Rect(S.WIDTH // 2 - w // 2, 30, w, h)
+        # Đặt dưới HUD để không đè lên chữ "Wave N" ở giữa trên
+        self.rect = pygame.Rect(S.WIDTH // 2 - w // 2, 64, w, h)
         self.fx = float(self.rect.x)
         self.max_hp = S.BOSS_BASE_HP + wave * S.BOSS_HP_PER_WAVE
         self.hp = self.max_hp
@@ -287,7 +296,7 @@ class Boss:
             self.dir = -1
 
     def update_shoot(self, dt):
-        """Tra ve danh sach vx cua dan can ban ra (rong = khong ban)."""
+        """Trả về danh sách vx của đạn cần bắn ra (rỗng = không bắn)."""
         self.shoot_timer -= dt
         if self.shoot_timer > 0:
             return []
@@ -302,10 +311,10 @@ class Boss:
             surf.blit(self.sprite, self.sprite.get_rect(center=self.rect.center))
         else:
             pygame.draw.rect(surf, S.RED, self.rect)
-        # Thanh mau
+        # Thanh máu đặt ngay dưới boss (không đè lên chữ Wave trên HUD)
         bar_w = 220
         x = self.rect.centerx - bar_w // 2
-        y = max(4, self.rect.top - 18)
+        y = self.rect.bottom + 6
         frac = max(0.0, self.hp / self.max_hp)
         pygame.draw.rect(surf, (60, 60, 60), (x, y, bar_w, 10))
         color = (0, 220, 80) if frac > 0.5 else (255, 200, 0) if frac > 0.25 else (255, 60, 60)
@@ -314,7 +323,7 @@ class Boss:
 
 
 class UFO:
-    """UFO bonus di ngang qua, ban tram de luong diem lon."""
+    """UFO bonus bay ngang qua, bắn trúng để lấy điểm lớn."""
 
     def __init__(self, sprite):
         self.sprite = sprite
@@ -322,11 +331,13 @@ class UFO:
         w, h = sprite.get_size() if sprite else (96, 42)
         x = -w - 10 if self.dir == 1 else S.WIDTH + 10
         self.rect = pygame.Rect(x, 36, w, h)
+        self.fx = float(x)
         self.speed = 180
         self.done = False
 
     def update(self, dt):
-        self.rect.x += int(self.dir * self.speed * dt)
+        self.fx += self.dir * self.speed * dt
+        self.rect.x = int(self.fx)
         if self.dir == 1 and self.rect.left > S.WIDTH + 20:
             self.done = True
         elif self.dir == -1 and self.rect.right < -20:
@@ -339,18 +350,19 @@ class UFO:
             pygame.draw.rect(surf, S.PINK, self.rect)
 
 
-POWERUP_COLORS = {"rapid": S.CYAN, "shield": S.BLUE, "life": S.GREEN, "bomb": S.RED}
+POWERUP_COLORS = {"rapid": S.CYAN, "shield": (120, 185, 255),
+                  "life": S.GREEN, "bomb": S.RED}
 POWERUP_LABELS = {"rapid": "R", "shield": "S", "life": "+", "bomb": "B"}
 POWERUP_NAMES = {
-    "rapid": "BAN LIEN TAU!",
-    "shield": "KHIEN SAT CHAN!",
-    "life": "+1 MANG!",
-    "bomb": "DI NOA MAY!",
+    "rapid": "BẮN NHANH!",
+    "shield": "KHIÊN CHẮN ĐẠN!",
+    "life": "+1 MẠNG!",
+    "bomb": "SIÊU BOM!",
 }
 
 
 class PowerUp:
-    """Vat pham roi xuong tu alien, bat duoc khi nguoi choi cham vao."""
+    """Vật phẩm rơi xuống từ alien, nhặt được khi người chơi chạm vào."""
 
     SIZE = 38
 
@@ -359,10 +371,12 @@ class PowerUp:
         self.image = image
         self.rect = pygame.Rect(0, 0, self.SIZE, self.SIZE)
         self.rect.center = (int(x), int(y))
+        self.fy = float(self.rect.y)
         self.active = True
 
     def update(self, dt):
-        self.rect.y += int(S.POWERUP_FALL_SPEED * dt)
+        self.fy += S.POWERUP_FALL_SPEED * dt
+        self.rect.y = int(self.fy)
         if self.rect.top > S.HEIGHT:
             self.active = False
 
@@ -370,7 +384,7 @@ class PowerUp:
         if self.image:
             surf.blit(self.image, self.image.get_rect(center=self.rect.center))
             return
-        # Phuong an du phong: o mau + chu cai
+        # Phương án dự phòng: ô màu + chữ cái
         color = POWERUP_COLORS[self.kind]
         pygame.draw.rect(surf, color, self.rect, border_radius=8)
         pygame.draw.rect(surf, S.WHITE, self.rect, 2, border_radius=8)

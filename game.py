@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-Logic chinh cua game Space Invaders.
+Logic chính của game Space Invaders.
 
-Cau truc:
+Cấu trúc:
 - GameState: menu -> playing <-> paused, gameover, victory, controls
-- Wave vo han, cu moi BOSS_EVERY wave co boss
-- Alien di theo doi hinh, doi huong va tuong khi cham mé;
-  toc do tang dan khi kill越多
-- Raider: alien rieng xuong tam con
-- UFO bonus, power-up, particle, screen shake, nhac + hieu ung
+- Wave vô hạn, cứ mỗi BOSS_EVERY wave có boss
+- Alien di chuyển theo đội hình, đổi hướng và tụt xuống khi chạm mép;
+  tốc độ tăng dần khi càng ít alien sống sót
+- Raider: alien tách khỏi đội hình lao xuống tấn công người chơi
+- UFO bonus, power-up, hạt nổ, rung màn hình, nhạc + hiệu ứng âm thanh
 """
 
 import math
@@ -26,20 +26,22 @@ import sprites as SP
 class Game:
     def __init__(self):
         pygame.init()
-        self.screen = pygame.display.set_mode((S.WIDTH, S.HEIGHT))
+        self.screen = None
+        self.fullscreen = False
+        self._set_mode()
         pygame.display.set_caption("Space Invaders")
         self.world = pygame.Surface((S.WIDTH, S.HEIGHT))
         self.clock = pygame.time.Clock()
 
         self.font_small = assets.get_font(24)
         self.font = assets.get_font(36)
+        self.font_floater = assets.get_font(30, bold=True)
         self.font_big = assets.get_font(72)
         self.font_title = assets.get_font(110)
 
         self.sprites = assets.build_sprites()
         self.sounds, self.music_path = assets.load_audio()
         self.muted = False
-        self.fullscreen = False
 
         self.starfield = SP.Starfield()
         self.high_score = self._load_high_score()
@@ -48,15 +50,40 @@ class Game:
         self.state = "menu"
         self.time = 0.0
 
-        self.main_menu = M.Menu("SPACE INVADERS", ["Bat dau choi", "Huong dan", "Thoat"])
-        self.pause_menu = M.Menu("Tam dung", ["Tiep tuc", "Choi lai", "Menu chinh", "Thoat game"])
-        self.over_menu = M.Menu("GAME OVER", ["Choi lai", "Menu chinh"])
-        self.win_menu = M.Menu("CHIEN THANG!", ["Tiep tuc (vo han)", "Menu chinh"])
+        self.main_menu = M.Menu("SPACE INVADERS", ["Bắt đầu chơi", "Hướng dẫn", "Thoát"])
+        self.pause_menu = M.Menu("TẠM DỪNG", ["Tiếp tục", "Chơi lại", "Menu chính", "Thoát game"])
+        self.over_menu = M.Menu("GAME OVER", ["Chơi lại", "Menu chính"])
+        self.win_menu = M.Menu("CHIẾN THẮNG!", ["Tiếp tục (vô hạn)", "Menu chính"])
 
+        self._floater_cache = {}    # (chữ, màu) -> nhãn đã vẽ sẵn (giữ chữ sắc nét)
         self.reset_world()
 
     # ------------------------------------------------------------------
-    # Ho tro luu tru
+    # Cửa sổ / hiển thị
+    # ------------------------------------------------------------------
+
+    def _set_mode(self):
+        """Đặt chế độ hiển thị: cửa sổ kéo giãn được, F11 bật/tắt toàn màn hình."""
+        flags = pygame.SCALED | pygame.RESIZABLE
+        if self.fullscreen:
+            flags |= pygame.FULLSCREEN
+        try:
+            self.screen = pygame.display.set_mode((S.WIDTH, S.HEIGHT), flags, vsync=1)
+        except (pygame.error, TypeError):
+            try:
+                self.screen = pygame.display.set_mode((S.WIDTH, S.HEIGHT), flags)
+            except pygame.error:
+                self.screen = pygame.display.set_mode(
+                    (S.WIDTH, S.HEIGHT),
+                    pygame.FULLSCREEN if self.fullscreen else 0)
+
+    def toggle_fullscreen(self):
+        self.fullscreen = not self.fullscreen
+        self._set_mode()
+        pygame.display.set_caption("Space Invaders")
+
+    # ------------------------------------------------------------------
+    # Hỗ trợ lưu trữ
     # ------------------------------------------------------------------
 
     @property
@@ -79,7 +106,7 @@ class Game:
             pass
 
     # ------------------------------------------------------------------
-    # Am thanh
+    # Âm thanh
     # ------------------------------------------------------------------
 
     def play(self, name):
@@ -91,7 +118,9 @@ class Game:
             pass
 
     def _play_music(self):
-        if not self.music_path or self.muted:
+        # Luôn phát nhạc (kể cả khi đang tắt tiếng, âm lượng 0) để khi bật lại
+        # âm thanh giữa chừng thì nhạc vẫn có sẵn.
+        if not self.music_path:
             return
         try:
             pygame.mixer.music.play(-1)
@@ -119,14 +148,8 @@ class Game:
         except Exception:
             pass
 
-    def toggle_fullscreen(self):
-        self.fullscreen = not self.fullscreen
-        flags = pygame.FULLSCREEN if self.fullscreen else 0
-        self.screen = pygame.display.set_mode((S.WIDTH, S.HEIGHT), flags)
-        pygame.display.set_caption("Space Invaders")
-
     # ------------------------------------------------------------------
-    # Khoi tao / reset the gioi game
+    # Khởi tạo / reset thế giới game
     # ------------------------------------------------------------------
 
     def reset_world(self):
@@ -134,6 +157,7 @@ class Game:
             self.sprites["player"],
             self.sprites["player_small"],
             shield_frames=self.sprites["shield"],
+            laser_frames=self.sprites.get("laser_player"),
         )
         self.player_bullets = []
         self.alien_bullets = []
@@ -141,7 +165,7 @@ class Game:
         self.particles = []
         self.explosions = []
         self.powerups = []
-        self.floaters = []          # chu bay (diem, ten power-up...)
+        self.floaters = []          # chữ bay (điểm, tên power-up...)
         self.boss = None
         self.ufo = None
         self.wave = 0
@@ -171,6 +195,7 @@ class Game:
     def next_wave(self):
         self.wave += 1
         self.aliens = []
+        self.ufo = None
         self.player_bullets.clear()
         self.alien_bullets.clear()
         self.alien_dir = 1
@@ -181,14 +206,15 @@ class Game:
         rows = 2 if is_boss else min(5 + (self.wave - 1) // 3, 6)
         if is_boss:
             self.boss = SP.Boss(self.wave, self.sprites["boss"])
-            self.wave_banner_text = "CANH BO: BOSS!"
+            self.wave_banner_text = "CẢNH BÁO: BOSS!"
         else:
             self.boss = None
             self.wave_banner_text = f"WAVE {self.wave}"
 
         total_w = S.ALIEN_COLS * S.ALIEN_W + (S.ALIEN_COLS - 1) * S.ALIEN_GAP_X
         start_x = (S.WIDTH - total_w) // 2
-        top = S.ALIEN_TOP + (120 if is_boss else 0)
+        # Wave boss: boss chiếm y 64..196 + thanh máu tới ~212 -> đẩy alien xuống dưới
+        top = S.ALIEN_TOP + (140 if is_boss else 0)
         for r in range(rows):
             for c in range(S.ALIEN_COLS):
                 type_idx = 0 if r == 0 else (1 if r <= 2 else 2)
@@ -200,9 +226,10 @@ class Game:
         self.wave_banner_t = 2.0
 
     def goto_menu(self):
+        self._save_high_score()
         self.state = "menu"
         self.main_menu.index = 0
-        self.shake_t = 0.0   # ve menu la man hinh yen tinh
+        self.shake_t = 0.0   # về menu là màn hình yên tĩnh
         self.flash_t = 0.0
         self._stop_music()
 
@@ -234,7 +261,7 @@ class Game:
         self._play_music()
 
     # ------------------------------------------------------------------
-    # Xu ly su kien
+    # Xử lý sự kiện
     # ------------------------------------------------------------------
 
     def handle_events(self):
@@ -316,16 +343,16 @@ class Game:
                     self.goto_menu()
 
     # ------------------------------------------------------------------
-    # Cap nhat logic
+    # Cập nhật logic
     # ------------------------------------------------------------------
 
     def update(self, dt):
         self.time += dt
         self.starfield.update(dt)
 
-        # Dong ho hieu ung o TAT CA trang thai.
-        # (Neu de sau dong return duoi day thi shake_t bi dong bang
-        #  khi thua -> man hinh rung lien tuc ca o menu.)
+        # Đồng hồ hiệu ứng ở TẤT CẢ trạng thái.
+        # (Nếu để sau dòng return dưới đây thì shake_t bị đóng băng
+        #  khi thua -> màn hình rung liên tục cả ở menu.)
         self.wave_banner_t = max(0.0, self.wave_banner_t - dt)
         self.flash_t = max(0.0, self.flash_t - dt)
         self.shake_t = max(0.0, self.shake_t - dt)
@@ -333,7 +360,7 @@ class Game:
         if self.state != "playing":
             return
 
-        # Dem nguoc giua 2 wave
+        # Đếm ngược giữa 2 wave
         if self.wave_delay > 0:
             self.wave_delay -= dt
             if self.wave_delay <= 0:
@@ -342,24 +369,28 @@ class Game:
         keys = pygame.key.get_pressed()
         self.player.update(dt, keys)
 
-        # Giu Space la ban lien tuc
+        # Giữ Space để bắn liên tục
         if keys[pygame.K_SPACE] and self.player.can_shoot() and len(self.player_bullets) < 4:
-            self.player_bullets.append(self.player.try_shoot())
-            self.play("laser")
+            bullet = self.player.try_shoot()
+            if bullet:
+                self.player_bullets.append(bullet)
+                self.play("laser")
 
-        # Hoat hinh alien (doi khung 0.4s)
+        # Hoạt ảnh alien (đổi khung 0.4s)
         self.alien_frame_t += dt
         if self.alien_frame_t >= 0.4:
             self.alien_frame_t = 0.0
             self.alien_frame = 1 - self.alien_frame
 
         self.update_formation(dt)
+        if self.state != "playing":     # alien chạm đáy -> game over
+            return
         self.update_raiders(dt)
         self.update_formation_shooting(dt)
         self.update_boss(dt)
         self.update_ufo(dt)
 
-        # Dan
+        # Đạn
         for b in self.player_bullets:
             b.update(dt)
         self.player_bullets = [b for b in self.player_bullets if b.active]
@@ -367,7 +398,7 @@ class Game:
             b.update(dt)
         self.alien_bullets = [b for b in self.alien_bullets if b.active]
 
-        # Power-up / hat no / anhuyen no / chu bay
+        # Power-up / hạt nổ / hoạt ảnh nổ / chữ bay
         for pu in self.powerups:
             pu.update(dt)
         self.powerups = [pu for pu in self.powerups if pu.active]
@@ -378,8 +409,11 @@ class Game:
             e.update(dt)
         self.explosions = [e for e in self.explosions if not e.done]
         for f in self.floaters:
-            f["y"] -= 46 * dt
+            f["age"] += dt
             f["t"] -= dt
+            # Bay lên chậm dần
+            ease = 0.35 + 0.65 * max(0.0, f["t"] / f["dur"])
+            f["y"] += f["vy"] * ease * dt
         self.floaters = [f for f in self.floaters if f["t"] > 0]
 
         self.handle_collisions()
@@ -387,19 +421,19 @@ class Game:
             self.check_wave_clear()
 
     def update_formation(self, dt):
-        """Doi hinh alien di ngang, cham mé thi doi huong va tuong 40px."""
+        """Đội hình alien đi ngang, chạm mép thì đổi hướng và tụt xuống 40px."""
         alive = [a for a in self.aliens if a.alive and not a.raider]
         if not alive:
             return
 
-        # Toc do tang khi kill越来越多 va khi alien xuong duoi
+        # Tốc độ tăng khi càng ít alien sống sót và khi alien xuống thấp
         killed = 1.0 - len(alive) / max(1, self.total_aliens)
         speed = S.ALIEN_BASE_SPEED * (1.0 + 0.12 * (self.wave - 1)) * (1.0 + 2.4 * killed)
         lowest = max(a.rect.bottom for a in alive)
         if lowest > int(S.HEIGHT * 0.62):
             speed *= 1.6
 
-        # Alien xuong den day nguoi choi -> thua
+        # Alien xuống đến đáy người chơi -> thua
         if lowest >= S.PLAYER_Y:
             self.game_over()
             return
@@ -417,6 +451,7 @@ class Game:
 
         if hit_edge:
             self.alien_dir *= -1
+            self.alien_acc = 0.0
             for a in alive:
                 a.rect.y += S.ALIEN_DROP
                 a.fy = float(a.rect.y)
@@ -429,7 +464,7 @@ class Game:
         return max(-150, min(150, vx))
 
     def update_raiders(self, dt):
-        """Thi thoang co alien rieng doat xuong tam con nguoi choi."""
+        """Thỉnh thoảng có alien tách đội hình lao xuống tấn công người chơi."""
         self.raider_timer -= dt
         if self.raider_timer <= 0:
             self.raider_timer = random.uniform(6.0, 11.0)
@@ -450,7 +485,7 @@ class Game:
             a.rect.x = int(a.fx)
             a.rect.y = int(a.fy)
 
-            # Ban xuong
+            # Bắn xuống
             a.shoot_cd -= dt
             if a.shoot_cd <= 0 and 0 < a.rect.centery < S.HEIGHT - 100:
                 a.shoot_cd = random.uniform(0.7, 1.4)
@@ -462,12 +497,12 @@ class Game:
                     frames=self.sprites["laser_enemy"]))
                 self.play("alien_laser")
 
-            # Cham day man hinh -> bien mat (khong tinh diem)
+            # Chạm đáy màn hình -> biến mất (không tính điểm)
             if a.rect.top > S.HEIGHT:
                 a.alive = False
 
     def update_formation_shooting(self, dt):
-        """Alien o duoi doi hinh tu nhien ban xuong."""
+        """Alien ở dưới đội hình tự nhiên bắn xuống."""
         self.shoot_timer -= dt
         if self.shoot_timer > 0:
             return
@@ -507,15 +542,18 @@ class Game:
     def update_ufo(self, dt):
         self.ufo_timer -= dt
         if self.ufo_timer <= 0 and self.ufo is None:
-            self.ufo_timer = random.uniform(14.0, 24.0)
-            self.ufo = SP.UFO(self.sprites["ufo"])
+            if self.boss is None:
+                self.ufo_timer = random.uniform(14.0, 24.0)
+                self.ufo = SP.UFO(self.sprites["ufo"])
+            else:
+                self.ufo_timer = 2.0  # nhường sân cho boss, thử lại sau
         if self.ufo:
             self.ufo.update(dt)
             if self.ufo.done:
                 self.ufo = None
 
     # ------------------------------------------------------------------
-    # Va cham
+    # Va chạm
     # ------------------------------------------------------------------
 
     def add_score(self, pts):
@@ -529,9 +567,20 @@ class Game:
             self.shake_dur = dur
             self.shake_mag = mag
 
-    def add_floater(self, text, x, y, color):
-        self.floaters.append({"text": text, "x": float(x), "y": float(y),
-                              "t": 1.2, "color": color})
+    def add_floater(self, text, x, y, color, dur=None):
+        """Thêm một dòng chữ bay lên từ vị trí (x, y)."""
+        dur = dur if dur is not None else S.FLOATER_DURATION
+        x = float(x)
+        y = float(y)
+        # Xếp chồng theo chiều dọc nếu nhiều thông báo xuất hiện cùng lúc/gần nhau
+        gap = S.FLOATER_STACK_GAP
+        for f in self.floaters:          # danh sách theo thứ tự cũ -> mới
+            if (f["age"] < 0.7 and abs(f["x"] - x) < 200
+                    and abs(f["y"] - y) < gap + 8):
+                y = min(y, f["y"] - gap)
+        self.floaters.append({"text": text, "x": x, "y": y,
+                              "vy": -60.0, "t": dur, "dur": dur, "age": 0.0,
+                              "color": color})
 
     def explode(self, x, y, color, size=96, count=14, speed=260):
         SP.spawn_explosion(self.particles, self.explosions, x, y, color,
@@ -545,8 +594,10 @@ class Game:
             kind = "shield"
         elif r < 0.85:
             kind = "bomb"
-        else:
+        elif self.player.lives < S.MAX_LIVES:
             kind = "life"
+        else:
+            kind = "rapid"     # đã đủ mạng tối đa -> đổi sang bắn nhanh
         self.powerups.append(SP.PowerUp(
             pos[0], pos[1], kind, image=self.sprites["pu_" + kind]))
 
@@ -577,12 +628,16 @@ class Game:
 
     def apply_powerup(self, kind):
         p = self.player
+        text = SP.POWERUP_NAMES[kind]
         if kind == "rapid":
             p.rapid_timer = S.RAPID_DURATION
         elif kind == "shield":
             p.shield_timer = S.SHIELD_DURATION
         elif kind == "life":
-            p.lives = min(p.lives + 1, S.MAX_LIVES)
+            if p.lives < S.MAX_LIVES:
+                p.lives += 1
+            else:
+                text = "MẠNG ĐÃ ĐẦY!"
         elif kind == "bomb":
             self.flash_t = 0.3
             self.alien_bullets.clear()
@@ -597,19 +652,21 @@ class Game:
                     self.kill_boss()
             self.shake(0.3, 8)
         self.play("powerup")
-        self.add_floater(SP.POWERUP_NAMES[kind], p.rect.centerx, p.rect.top - 30,
-                         SP.POWERUP_COLORS[kind])
+        self.add_floater(text, p.rect.centerx,
+                         p.rect.top - S.FLOATER_OFFSET_Y, SP.POWERUP_COLORS[kind])
 
     def player_hit(self):
         p = self.player
         if p.invincible_timer > 0:
             return
         if p.hit():
-            # Khiem chan chan dan
+            # Khiên chặn đạn (bất tử ngắn để đạn bắn cùng lúc không trúng tiếp)
+            p.invincible_timer = max(p.invincible_timer, S.SHIELD_BREAK_GRACE)
             self.explode(p.rect.centerx, p.rect.centery, S.BLUE, size=120, count=18)
             self.play("explosion")
             self.shake(0.2, 6)
-            self.add_floater("KHIEN CHAN!", p.rect.centerx, p.rect.top - 30, S.CYAN)
+            self.add_floater("KHIÊN CHẶN!", p.rect.centerx,
+                             p.rect.top - S.FLOATER_OFFSET_Y, S.CYAN)
             return
 
         self.play("player_hit")
@@ -626,8 +683,8 @@ class Game:
         if self.state != "playing":
             return
         self.state = "gameover"
-        self.shake(1.2, 9)  # rung man hinh vai giay khi thua, roi tu dung lai
-        self.over_menu.subtitle = f"Diem: {self.score}   |   Ky luc: {self.high_score}"
+        self.shake(1.2, 9)  # rung màn hình vài giây khi thua, rồi tự dừng lại
+        self.over_menu.subtitle = f"Điểm: {self.score}   |   Kỷ lục: {self.high_score}"
         self.over_menu.index = 0
         self._save_high_score()
         self._stop_music()
@@ -635,7 +692,7 @@ class Game:
 
     def victory(self):
         self.state = "victory"
-        self.win_menu.subtitle = f"Diem: {self.score}   |   Ky luc: {self.high_score}"
+        self.win_menu.subtitle = f"Điểm: {self.score}   |   Kỷ lục: {self.high_score}"
         self.win_menu.index = 0
         self._save_high_score()
         self._stop_music()
@@ -643,7 +700,7 @@ class Game:
     def handle_collisions(self):
         p = self.player
 
-        # --- Dan nguoi choi -> alien / boss / UFO ---
+        # --- Đạn người chơi -> alien / boss / UFO ---
         for b in self.player_bullets:
             if not b.active:
                 continue
@@ -677,7 +734,7 @@ class Game:
                 self.ufo = None
         self.player_bullets = [b for b in self.player_bullets if b.active]
 
-        # --- Dan alien -> nguoi choi ---
+        # --- Đạn alien -> người chơi ---
         for b in self.alien_bullets:
             if b.active and b.rect.colliderect(p.rect):
                 b.active = False
@@ -686,13 +743,13 @@ class Game:
                     return
         self.alien_bullets = [b for b in self.alien_bullets if b.active]
 
-        # --- Alien cham nguoi choi -> thua ngay ---
+        # --- Alien chạm người chơi -> thua ngay ---
         for a in self.aliens:
             if a.alive and a.rect.colliderect(p.rect):
                 self.game_over()
                 return
 
-        # --- Nguoi choi nhap power-up ---
+        # --- Người chơi nhặt power-up ---
         for pu in self.powerups:
             if pu.active and pu.rect.colliderect(p.rect):
                 pu.active = False
@@ -704,27 +761,29 @@ class Game:
             return
         if any(a.alive for a in self.aliens) or self.boss:
             return
-        if self.wave >= S.WAVE_VICTORY:
+        # Chỉ hiện màn hình chiến thắng đúng lần đầu hoàn thành wave 10;
+        # chế độ vô hạn sau đó tiếp tục bình thường.
+        if self.wave == S.WAVE_VICTORY:
             self.victory()
         else:
             self.wave_delay = 1.6
 
     # ------------------------------------------------------------------
-    # Ve
+    # Vẽ
     # ------------------------------------------------------------------
 
     def draw(self):
         t = self.time
 
-        # 1) Ve the gioi (co the bi rung) vao surface rieng
+        # 1) Vẽ thế giới (có thể bị rung) vào surface riêng
         self.world.fill(S.BLACK)
         self.starfield.draw(self.world)
         if self.state in ("playing", "paused", "gameover", "victory"):
             self.draw_world(self.world)
-        else:
-            self.draw_menu_deco(self.world)
+        elif self.state == "menu":
+            self.draw_menu_deco(self.world)     # màn hướng dẫn để nền sao trống cho dễ đọc
 
-        # 2) Do rung man hinh
+        # 2) Độ rung màn hình
         ox = oy = 0
         if self.shake_t > 0:
             k = self.shake_t / max(0.01, self.shake_dur)
@@ -734,13 +793,13 @@ class Game:
         self.screen.fill(S.BLACK)
         self.screen.blit(self.world, (ox, oy))
 
-        # 3) HUD + cac man phong
+        # 3) HUD + các màn phủ
         if self.state in ("playing", "paused", "gameover", "victory"):
             self.draw_hud()
 
         if self.state == "menu":
             self.main_menu.draw(self.screen, self.font_title, self.font_big,
-                                self.font_small, t)
+                                self.font_small, t, show_back=False)
         elif self.state == "controls":
             self.draw_controls()
         elif self.state == "paused":
@@ -755,15 +814,25 @@ class Game:
             self._dim(150)
             self.win_menu.draw(self.screen, self.font_title, self.font,
                                self.font_small, t, title_color=S.YELLOW)
+        if self.muted and self.state in ("menu", "controls"):
+            # Vẫn báo trạng thái tắt tiếng ngoài màn chơi (HUD chỉ vẽ khi đang chơi)
+            s = self.font_small.render("TẮT ÂM THANH (M)", True, S.GREY)
+            self.screen.blit(s, s.get_rect(bottomleft=(16, S.HEIGHT - 16)))
 
-        # 4) Bieu ngu wave
+        # 4) Biển báo wave (đặt dưới đội hình alien để không đè lên quái)
         if self.wave_banner_t > 0 and self.state == "playing":
             alpha = min(255, int(255 * min(1.0, self.wave_banner_t)))
             surf = self.font_big.render(self.wave_banner_text, True, S.YELLOW)
-            surf.set_alpha(alpha)
-            self.screen.blit(surf, surf.get_rect(center=(S.WIDTH // 2, S.HEIGHT // 2 - 140)))
+            band = pygame.Surface((surf.get_width() + 96, surf.get_height() + 24),
+                                  pygame.SRCALPHA)
+            pygame.draw.rect(band, (8, 10, 24, 185), band.get_rect(), border_radius=18)
+            pygame.draw.rect(band, (255, 230, 80, 150), band.get_rect(), 2,
+                             border_radius=18)
+            band.blit(surf, surf.get_rect(center=band.get_rect().center))
+            band.set_alpha(alpha)
+            self.screen.blit(band, band.get_rect(center=(S.WIDTH // 2, 560)))
 
-        # 5) Nho sang (dan bomb)
+        # 5) Nhoè sáng (bom)
         if self.flash_t > 0:
             flash = pygame.Surface((S.WIDTH, S.HEIGHT), pygame.SRCALPHA)
             flash.fill((255, 255, 255, int(160 * self.flash_t / 0.3)))
@@ -782,6 +851,9 @@ class Game:
             self.ufo.draw(surf)
         for pu in self.powerups:
             pu.draw(surf, self.font_small)
+        # Chữ bay nằm dưới đạn + tàu để không che đường bắn của người chơi
+        for f in self.floaters:
+            self._draw_floater(surf, f)
         for b in self.player_bullets:
             b.draw(surf)
         for b in self.alien_bullets:
@@ -792,17 +864,49 @@ class Game:
             p.draw(surf)
         for e in self.explosions:
             e.draw(surf)
-        for f in self.floaters:
-            self._draw_floater(surf, f)
+
+    def _floater_label(self, text, color):
+        """Trả về (và ghi nhớ) nhãn chữ bay đã vẽ sẵn - chữ luôn sắc nét, không bị nhoè."""
+        color = tuple(color)
+        key = (text, color)
+        label = self._floater_cache.get(key)
+        if label is not None:
+            return label
+        txt = self.font_floater.render(text, True, color)
+        pad_x, pad_y = 20, 8
+        w = txt.get_width() + pad_x * 2
+        h = txt.get_height() + pad_y * 2
+        label = pygame.Surface((w, h + 4), pygame.SRCALPHA)
+        radius = h // 2
+        body = pygame.Rect(0, 0, w, h)
+        # Bóng đổ nhẹ + nền tối đặc (không để đạn/hạt xuyên qua trông rối) + viền màu
+        pygame.draw.rect(label, (0, 0, 0, 130), body.move(0, 4), border_radius=radius)
+        bg = (10 + color[0] // 9, 14 + color[1] // 9, 30 + color[2] // 9, 242)
+        pygame.draw.rect(label, bg, body, border_radius=radius)
+        pygame.draw.rect(label, (*color, 255), body, 2, border_radius=radius)
+        label.blit(txt, (pad_x, pad_y))
+        self._floater_cache[key] = label
+        return label
 
     def _draw_floater(self, surf, f):
-        alpha = max(0, min(255, int(255 * f["t"] / 1.2)))
-        text_surf = self.font.render(f["text"], True, f["color"])
-        text_surf.set_alpha(alpha)
-        surf.blit(text_surf, text_surf.get_rect(center=(int(f["x"]), int(f["y"]))))
+        """Vẽ nhãn chữ bay: hiện nhanh (mờ dần vào), trôi lên chậm dần rồi mờ dần ra."""
+        dur = max(0.01, f["dur"])
+        t = f["t"]
+        age = f["age"]
+        alpha = int(255 * min(1.0, age / 0.10) * max(0.0, min(1.0, t / 0.35)))
+        if alpha <= 0:
+            return
+
+        label = self._floater_label(f["text"], f["color"])
+        lw, lh = label.get_size()
+        # Giữ nhãn không tràn ra ngoài màn hình
+        cx = max(lw // 2 + 8, min(S.WIDTH - lw // 2 - 8, int(round(f["x"]))))
+        cy = max(lh // 2 + 8, int(round(f["y"])))
+        label.set_alpha(alpha)
+        surf.blit(label, (cx - lw // 2, cy - lh // 2))
 
     def draw_menu_deco(self, surf):
-        """Alien di di luu luong o man menu."""
+        """Alien diễu hành ở màn menu."""
         t = self.time
         for i, type_idx in enumerate((0, 1, 2, 1, 0)):
             frame = int(t * 2.5 + i) % 2
@@ -812,14 +916,14 @@ class Game:
             y = 110 + i * 76 + int(math.sin(t * 2 + i) * 10)
             if spr:
                 surf.blit(spr, (x, y))
-        # UFO bay ngang thoang
+        # UFO bay ngang thoáng qua
         ufo_x = int((t * 140) % (S.WIDTH + 300)) - 150
         ufo = self.sprites.get("ufo")
         if ufo:
             surf.blit(ufo, (ufo_x, S.HEIGHT - 160))
 
     def draw_hud(self):
-        # Mang: hinh tau nho goc trai tren
+        # Mạng: hình tàu nhỏ góc trái trên
         small = self.sprites["player_small"]
         for i in range(self.player.lives):
             if small:
@@ -827,60 +931,62 @@ class Game:
             else:
                 pygame.draw.rect(self.screen, S.GREEN, (16 + i * 44, 20, 32, 20))
 
-        # Diem + ky luc goc phai tren
-        score_s = self.font.render(f"Diem: {self.score}", True, S.WHITE)
-        hs_s = self.font_small.render(f"Ky luc: {self.high_score}", True, S.GREY)
+        # Điểm + kỷ lục góc phải trên
+        score_s = self.font.render(f"Điểm: {self.score}", True, S.WHITE)
+        hs_s = self.font_small.render(f"Kỷ lục: {self.high_score}", True, S.GREY)
         self.screen.blit(score_s, score_s.get_rect(topright=(S.WIDTH - 16, 12)))
         self.screen.blit(hs_s, hs_s.get_rect(topright=(S.WIDTH - 16, 52)))
 
-        # Wave giua tren
+        # Wave giữa trên
         wave_s = self.font.render(f"Wave {self.wave}", True, S.CYAN)
         self.screen.blit(wave_s, wave_s.get_rect(center=(S.WIDTH // 2, 30)))
 
-        # Thoi gian power-up con hieu luc
+        # Thời gian power-up còn hiệu lực
         y = 64
         if self.player.rapid_active:
-            s = self.font_small.render(f"Ban nhanh: {self.player.rapid_timer:.1f}s",
+            s = self.font_small.render(f"Bắn nhanh: {self.player.rapid_timer:.1f}s",
                                        True, S.CYAN)
             self.screen.blit(s, (16, y))
             y += 28
         if self.player.shield_active:
-            s = self.font_small.render(f"Khiem: {self.player.shield_timer:.1f}s",
+            s = self.font_small.render(f"Khiên: {self.player.shield_timer:.1f}s",
                                        True, S.BLUE)
             self.screen.blit(s, (16, y))
 
         if self.muted:
-            s = self.font_small.render("TAT AM THANH (M)", True, S.GREY)
-            self.screen.blit(s, s.get_rect(topright=(S.WIDTH - 16, S.HEIGHT - 40)))
+            s = self.font_small.render("TẮT ÂM THANH (M)", True, S.GREY)
+            self.screen.blit(s, s.get_rect(bottomright=(S.WIDTH - 16, S.HEIGHT - 16)))
 
     def draw_controls(self):
         cx = S.WIDTH // 2
-        title = self.font_title.render("HUONG DAN", True, S.CYAN)
+        title = self.font_title.render("HƯỚNG DẪN", True, S.CYAN)
         self.screen.blit(title, title.get_rect(center=(cx, 150)))
 
         lines = [
-            "Mui ten trai/phai hoac A/D : Di chuyen tau",
-            "Space (giu xuong) : Ban dan lien tuc",
-            "P hoac ESC : Tam dung   |   M : Am thanh   |   F11 : Fullscreen",
+            "Mũi tên trái/phải hoặc A/D: Di chuyển tàu",
+            "Space (giữ để bắn liên tục): Bắn đạn",
+            "P hoặc ESC: Tạm dừng   |   M: Âm thanh   |   F11: Toàn màn hình",
             "",
-            "Chan alien khong cho chung xuong day man hinh!",
-            "Alien: 10-30 diem  |  UFO hong: 50-300 diem  |  Boss: 500 diem",
-            "Power-up tu alien:  R = ban nhanh,  S = khiem,  + = them mang,  B = noa may",
-            "Cu moi 3 wave co BOSS. Phong xuong wave 10 de chien thang.",
+            "Chặn alien không cho chúng xuống đáy màn hình!",
+            "Alien: 10-30 điểm  |  UFO hồng: 50-300 điểm  |  Boss: 500 điểm",
+            "Power-up:  R = bắn nhanh,  S = khiên,  + = thêm mạng,  B = siêu bom",
+            "Cứ mỗi 3 wave có BOSS. Vượt qua wave 10 để chiến thắng.",
         ]
         y = 290
         for line in lines:
             surf = self.font.render(line, True, S.WHITE)
+            if surf.get_width() > S.WIDTH - 80:
+                surf = self.font_small.render(line, True, S.WHITE)
             self.screen.blit(surf, surf.get_rect(center=(cx, y)))
             y += 50
 
         if self.sprites.get("use_external"):
             credit = self.font_small.render(
-                "Sprite: Kenney.nl (CC0)  |  Nhac & hieu ung tong hop bang code",
+                "Sprite: Kenney.nl (CC0)  |  Nhạc & hiệu ứng tổng hợp bằng code",
                 True, (110, 110, 130))
             self.screen.blit(credit, credit.get_rect(center=(cx, S.HEIGHT - 130)))
 
-        hint = self.font_small.render("Nhan ESC hoac Enter de quay lai menu",
+        hint = self.font_small.render("Nhấn ESC hoặc Enter để quay lại menu",
                                       True, S.GREY)
         self.screen.blit(hint, hint.get_rect(center=(cx, S.HEIGHT - 80)))
 
@@ -890,14 +996,15 @@ class Game:
         self.screen.blit(overlay, (0, 0))
 
     # ------------------------------------------------------------------
-    # Vong lap chinh
+    # Vòng lặp chính
     # ------------------------------------------------------------------
 
     def run(self):
         while self.running:
             dt = self.clock.tick(S.FPS) / 1000.0
-            dt = min(dt, 0.05)  # chan nhay khi bi tieu CPU
+            dt = min(dt, 0.05)  # chặn nhảy khi bị tiêu CPU
             self.handle_events()
             self.update(dt)
             self.draw()
+        self._save_high_score()
         pygame.quit()

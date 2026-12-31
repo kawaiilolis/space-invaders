@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Cac man menu don gian, dieu huong bang phim (Len/Xuong + Enter, ESC quay lai)."""
+"""Các màn menu đơn giản, điều hướng bằng phím (Lên/Xuống + Enter, ESC quay lại)."""
 
 import math
 
@@ -9,6 +9,11 @@ import settings as S
 
 
 class Menu:
+    # Kích thước nút menu
+    BUTTON_W = 560
+    BUTTON_H = 68
+    BUTTON_GAP = 20
+
     def __init__(self, title, options):
         self.title = title
         self.options = options
@@ -16,7 +21,7 @@ class Menu:
         self.subtitle = ""
 
     def handle_event(self, event):
-        """Tra ve (loai_hanh_dong, vi_tri); loai la None khong co gi happened."""
+        """Trả về (loại_hành_động, vị_trí); loại là None nếu không có gì xảy ra."""
         if event.key in (pygame.K_UP, pygame.K_w):
             self.index = (self.index - 1) % len(self.options)
             return ("move", self.index)
@@ -30,11 +35,11 @@ class Menu:
         return (None, self.index)
 
     def draw(self, screen, font_title, font_opt, hint_font, time,
-             title=None, title_color=S.WHITE):
+             title=None, title_color=S.WHITE, show_back=True):
         title = title if title is not None else self.title
         cx = S.WIDTH // 2
 
-        # Tieu de (co bong cho dep, bop long theo thoi gian)
+        # Tiêu đề (có bóng cho đẹp, bồng bềnh theo thời gian)
         title_surf = font_title.render(title, True, title_color)
         shadow = font_title.render(title, True, (35, 35, 70))
         bob = int(math.sin(time * 2.0) * 8)
@@ -42,12 +47,12 @@ class Menu:
         screen.blit(shadow, shadow.get_rect(center=(cx + 4, cy + 4)))
         screen.blit(title_surf, title_surf.get_rect(center=(cx, cy)))
 
-        # Phu de (diem, ky luc...)
+        # Phụ đề (điểm, kỷ lục...)
         if self.subtitle:
             sub = font_opt.render(self.subtitle, True, S.GREY)
             screen.blit(sub, sub.get_rect(center=(cx, cy + title_surf.get_height() // 2 + 34)))
 
-        # Cac lua chon - nut hinh thang can (nhon tren, rong duoi)
+        # Các lựa chọn - nút hình thang cân (nhọn trên, rộng dưới)
         n = len(self.options)
         total_h = n * self.BUTTON_H + (n - 1) * self.BUTTON_GAP
         y = 570 - total_h // 2
@@ -57,21 +62,19 @@ class Menu:
             self._draw_button(screen, rect, i == self.index, font_opt, opt)
             y += self.BUTTON_H + self.BUTTON_GAP
 
-        # Huong dan chung
-        hint = hint_font.render(
-            "Len/Xuong: di chuyen   |   Enter: chon   |   ESC: quay lai",
-            True, (95, 95, 115))
+        # Hướng dẫn chung
+        hint_text = "Lên/Xuống: di chuyển   |   Enter: chọn"
+        if show_back:
+            hint_text += "   |   ESC: quay lại"
+        else:
+            hint_text += "   |   M: âm thanh   |   F11: toàn màn hình"
+        hint = hint_font.render(hint_text, True, (120, 120, 145))
         screen.blit(hint, hint.get_rect(center=(cx, S.HEIGHT - 56)))
 
-    # Kich thuoc nut menu
-    BUTTON_W = 560
-    BUTTON_H = 68
-    BUTTON_GAP = 20
-
     def _draw_button(self, screen, rect, selected, font, text):
-        """Ve nut hinh thang can: canh tren nhon hon canh duoi 2 ben."""
+        """Vẽ nút hình thang cân: cạnh trên nhọn hơn cạnh dưới 2 bên."""
         if selected:
-            rect = rect.inflate(18, 8)  # nut dang chon phong to hon tí
+            rect = rect.inflate(18, 8)  # nút đang chọn phóng to hơn chút
 
         inset = 26
         points = [

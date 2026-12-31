@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
 """
-Module tai nguyen (asset) cho game Space Invaders.
+Module tài nguyên (asset) cho game Space Invaders.
 
-Nguyen tac:
-1) Sprite hinh anh
-   - Uu tien dung sprite Kenney (giay phep CC0 - muon merit khong can ghi cong)
-     tai trong thu muc assets/kenney/.
-   - Neu thieu bat ky file nao (hoac copy game di cho khong kem asset),
-     tu dong chuyen sang sprite pixel-art duoc VE BANG CODE theo ban do pixel.
-2) Am thanh
-   - Chuong trinh nhac + hieu ung duoc TONG HOP BANG CODE (song square/sine/noise),
-     ghi ra file .wav thuoc thu muc assets/ lan chay dau tien, luu lai lan sau.
+Nguyên tắc:
+1) Sprite hình ảnh
+   - Ưu tiên dùng sprite Kenney (giấy phép CC0 - không bắt buộc ghi công)
+     nằm trong thư mục assets/kenney/.
+   - Nếu thiếu bất kỳ file nào (hoặc copy game đi chỗ khác không kèm asset),
+     tự động chuyển sang sprite pixel-art được VẼ BẰNG CODE theo bản đồ pixel.
+2) Âm thanh
+   - Nhạc nền + hiệu ứng được TỔNG HỢP BẰNG CODE (sóng square/sine/noise),
+     ghi ra file .wav trong thư mục assets/ ở lần chạy đầu tiên, lưu lại lần sau.
 
-Vi vay game luon chay duoc, ke ca khi khong co mang.
+Nhờ vậy game luôn chạy được, kể cả khi không có mạng.
 """
 
 import math
@@ -30,8 +30,8 @@ ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 EXTERNAL_DIR = os.path.join(ASSETS_DIR, "kenney")
 
 # ======================================================================
-# 1) SPRITE PIXEL (du phong khi khong co asset anh)
-#    '#' la o mau chinh, 'O' la o mau phu, '.' trong suot
+# 1) SPRITE PIXEL (dự phòng khi không có asset ảnh)
+#    '#' là ô màu chính, 'O' là ô màu phụ, '.' trong suốt
 # ======================================================================
 
 PLAYER_MAP = [
@@ -45,9 +45,9 @@ PLAYER_MAP = [
     "#.#.#####.#.#",
 ]
 
-# 3 kieu alien, moi kieu 2 khung hình (doi khung cho song dong)
+# 3 kiểu alien, mỗi kiểu 2 khung hình (đổi khung cho sinh động)
 ALIEN_FRAMES = [
-    # Kieu 0 - tren cung, 30 diem
+    # Kiểu 0 - trên cùng, 30 điểm
     [
         [
             "..#.....#..",
@@ -70,7 +70,7 @@ ALIEN_FRAMES = [
             ".#.......#.",
         ],
     ],
-    # Kieu 1 - giua, 20 diem
+    # Kiểu 1 - giữa, 20 điểm
     [
         [
             "#.........#",
@@ -93,7 +93,7 @@ ALIEN_FRAMES = [
             "..#.....#..",
         ],
     ],
-    # Kieu 2 - duoi, 10 diem
+    # Kiểu 2 - dưới, 10 điểm
     [
         [
             "....###....",
@@ -120,7 +120,7 @@ ALIEN_FRAMES = [
 
 ALIEN_COLORS = [S.CYAN, S.PURPLE, S.ORANGE]
 
-# Mau hat no tuong ung voi sprite Kenney (do / xanh duong / xanh la)
+# Màu hạt nổ tương ứng với sprite Kenney (đỏ / xanh dương / xanh lá)
 EXTERNAL_ALIEN_COLORS = [(255, 90, 90), (90, 160, 255), (90, 220, 110)]
 
 UFO_MAP = [
@@ -150,7 +150,7 @@ _SPRITE_CACHE = None
 
 
 def make_surface_from_map(rows, palette, scale=1):
-    """Chuyen ban do pixel thanh pygame.Surface trong suot."""
+    """Chuyển bản đồ pixel thành pygame.Surface trong suốt."""
     height = len(rows) * scale
     width = len(rows[0]) * scale
     surf = pygame.Surface((width, height), pygame.SRCALPHA)
@@ -164,7 +164,7 @@ def make_surface_from_map(rows, palette, scale=1):
 
 
 def _fit(surf, box_w, box_h):
-    """Thu nho sprite vao trong kich thuoc cho truoc, giu ti le."""
+    """Thu nhỏ sprite vừa vào kích thước cho trước, giữ nguyên tỉ lệ."""
     if surf is None:
         return None
     sw, sh = surf.get_size()
@@ -182,7 +182,7 @@ def _load_png(name):
         return None
 
 
-# Danh sách file sprite Kenney can co (thieu mot file -> ca bo vuot qua)
+# Danh sách file sprite Kenney cần có (thiếu một file -> bỏ qua cả bộ)
 _EXTERNAL_FILES = (
     ["license.txt", "playerShip2_green.png", "ufoGreen.png",
      "enemyRed1.png", "enemyBlue1.png", "enemyGreen1.png",
@@ -195,7 +195,7 @@ _EXTERNAL_FILES = (
 
 
 def _try_external_sprites():
-    """Dung sprite Kenney CC0 neu du tai lieu. Tra ve None neu thieu/khong doc duoc."""
+    """Dùng sprite Kenney CC0 nếu đủ tài liệu. Trả về None nếu thiếu/không đọc được."""
     if not all(os.path.exists(os.path.join(EXTERNAL_DIR, f)) for f in _EXTERNAL_FILES):
         return None
 
@@ -204,18 +204,23 @@ def _try_external_sprites():
     s["player"] = _fit(ship, S.PLAYER_WIDTH, S.PLAYER_HEIGHT)
     s["player_small"] = _fit(ship, 40, 26)
     if s["player"] is None:
-        return None  # khong doc duoc anh (thieu display...) -> dung phuong an du phong
+        return None  # không đọc được ảnh (thiếu display...) -> dùng phương án dự phòng
 
     for i, name in enumerate(("enemyRed1.png", "enemyBlue1.png", "enemyGreen1.png")):
         spr = _fit(_load_png(name), S.ALIEN_W, S.ALIEN_H)
         s[f"alien{i}_0"] = spr
-        s[f"alien{i}_1"] = spr  # sprite tinh, 2 khung giong nhau
+        s[f"alien{i}_1"] = spr  # sprite tĩnh, 2 khung giống nhau
 
     s["ufo"] = _fit(_load_png("ufoGreen.png"), 110, 48)
     s["laser_player"] = [_fit(_load_png(f"laserGreen{i:02d}.png"), 12, 34) for i in range(1, 17)]
     s["laser_enemy"] = [_fit(_load_png(f"laserRed{i:02d}.png"), 12, 34) for i in range(1, 17)]
     s["fire"] = [_fit(_load_png(f"fire{i:02d}.png"), 96, 96) for i in range(20)]
     s["shield"] = [_fit(_load_png(f"shield{i}.png"), 170, 120) for i in range(1, 4)]
+    # Một file ảnh hỏng/không đọc được -> bỏ cả bộ, dùng sprite pixel dự phòng
+    # (tránh None nằm trong danh sách khung hình gây lỗi khi vẽ).
+    required = (s["laser_player"], s["laser_enemy"], s["fire"], s["shield"])
+    if any(frames is None or any(f is None for f in frames) for frames in required):
+        return None
     s["pu_rapid"] = _fit(_load_png("powerupBlue_bolt.png"), 38, 38)
     s["pu_shield"] = _fit(_load_png("powerupGreen_shield.png"), 38, 38)
     s["pu_life"] = _fit(_load_png("pill_green.png"), 38, 38)
@@ -225,7 +230,7 @@ def _try_external_sprites():
 
 
 def _procedural_sprites():
-    """Sprite ve bang code - phuong an du phong khi khong co asset anh."""
+    """Sprite vẽ bằng code - phương án dự phòng khi không có asset ảnh."""
     s = {}
     ship_palette = {"#": (0, 225, 90), "O": (190, 255, 255)}
     s["player"] = make_surface_from_map(PLAYER_MAP, ship_palette, 7)
@@ -259,7 +264,7 @@ def build_sprites():
     if s is None:
         s = _procedural_sprites()
 
-    # Boss khong co trong goi Kenney -> luon ve bang pixel-art
+    # Boss không có trong gói Kenney -> luôn vẽ bằng pixel-art
     s["boss"] = make_surface_from_map(BOSS_MAP, {"#": (255, 70, 70)}, 12)
     s["use_external"] = s.get("laser_player") is not None
 
@@ -268,15 +273,15 @@ def build_sprites():
 
 
 def get_font(size, bold=False):
-    """Font chu voi fallback an toan (text trong game dung tieng Viet khong dau)."""
+    """Font chữ hỗ trợ tiếng Việt có dấu, fallback an toàn đa nền tảng."""
     try:
-        return pygame.font.SysFont("segoeui", size, bold=bold)
+        return pygame.font.SysFont("segoeui,arial,dejavusans,tahoma", size, bold=bold)
     except Exception:
         return pygame.font.Font(None, size)
 
 
 # ======================================================================
-# 2) AM THANH - tong hop song am, ghi file .wav (thu vien chuan wave)
+# 2) ÂM THANH - tổng hợp sóng âm, ghi file .wav (thư viện chuẩn wave)
 # ======================================================================
 
 def _note_freq(midi):
@@ -296,7 +301,7 @@ def _write_wav(path, samples):
 
 
 def _gen_tone(freq, dur, kind="sine", vol=0.4):
-    """Mot not: sine hoac square, co envelope Attack + Decay."""
+    """Một nốt: sine hoặc square, có envelope Attack + Decay."""
     n = int(SAMPLE_RATE * dur)
     out = []
     phase = 0.0
@@ -315,7 +320,7 @@ def _gen_tone(freq, dur, kind="sine", vol=0.4):
 
 
 def _gen_sweep(f0, f1, dur, kind="square", vol=0.4):
-    """Tieng quat tan so - dung cho tieng ban."""
+    """Tiếng quét tần số - dùng cho tiếng bắn."""
     n = int(SAMPLE_RATE * dur)
     out = []
     phase = 0.0
@@ -331,7 +336,7 @@ def _gen_sweep(f0, f1, dur, kind="square", vol=0.4):
 
 
 def _gen_noise(dur, vol=0.5, decay=2.0):
-    """Nhieu trang giam dan - dung cho tieng no."""
+    """Nhiễu trắng giảm dần - dùng cho tiếng nổ."""
     n = int(SAMPLE_RATE * dur)
     out = []
     for i in range(n):
@@ -341,7 +346,7 @@ def _gen_noise(dur, vol=0.5, decay=2.0):
 
 
 def _gen_music():
-    """Nhac nen chiptune: 4 o nhac (Am - F - C - G), lap vo han."""
+    """Nhạc nền chiptune: 4 ô nhịp (Am - F - C - G), lặp vô hạn."""
     bpm = 132
     eighth = (60.0 / bpm) / 2.0
     n_note = int(SAMPLE_RATE * eighth)
@@ -389,25 +394,34 @@ def _build_sfx():
     }
 
 
-def ensure_audio_files():
-    """Dam bao du file .wav trong assets/ (thieu thi tong hop bu)."""
-    os.makedirs(ASSETS_DIR, exist_ok=True)
-    names = ["laser", "alien_laser", "explosion", "big_explosion",
-             "player_hit", "powerup", "select", "music"]
-    paths = {n: os.path.join(ASSETS_DIR, n + ".wav") for n in names}
+AUDIO_NAMES = ["laser", "alien_laser", "explosion", "big_explosion",
+               "player_hit", "powerup", "select", "music"]
 
-    if any(not os.path.exists(p) for p in paths.values()):
-        for name, samples in _build_sfx().items():
-            _write_wav(paths[name], samples)
-        _write_wav(paths["music"], _gen_music())
+
+def _generate_audio_file(name, path):
+    """Tổng hợp 1 file .wav (ghi file tạm rồi đổi tên để không để lại file hỏng)."""
+    samples = _gen_music() if name == "music" else _build_sfx()[name]
+    tmp = path + ".tmp"
+    _write_wav(tmp, samples)
+    os.replace(tmp, path)
+
+
+def ensure_audio_files(force=()):
+    """Đảm bảo đủ file .wav trong assets/ (chỉ tổng hợp bù file thiếu/hỏng)."""
+    os.makedirs(ASSETS_DIR, exist_ok=True)
+    paths = {n: os.path.join(ASSETS_DIR, n + ".wav") for n in AUDIO_NAMES}
+    for name, path in paths.items():
+        missing = not os.path.exists(path) or os.path.getsize(path) == 0
+        if missing or name in force:
+            _generate_audio_file(name, path)
     return paths
 
 
 def load_audio():
     """
-    Tra ve (sounds, music_path).
-    Neu he thong khong co thiet bi am thanh thi tra ve (None, None),
-    game van chay binh thuong, chi yen lang.
+    Trả về (sounds, music_path).
+    Nếu hệ thống không có thiết bị âm thanh thì trả về (None, None),
+    game vẫn chạy bình thường, chỉ im lặng.
     """
     try:
         try:
@@ -415,7 +429,32 @@ def load_audio():
         except pygame.error:
             pygame.mixer.init()
         paths = ensure_audio_files()
-        sounds = {n: pygame.mixer.Sound(p) for n, p in paths.items() if n != "music"}
-        return sounds, paths["music"]
     except Exception:
         return None, None
+
+    sounds = {}
+    for name, path in paths.items():
+        if name == "music":
+            continue
+        try:
+            sounds[name] = pygame.mixer.Sound(path)
+        except Exception:
+            # File hỏng: tổng hợp lại riêng file đó rồi thử lần nữa
+            try:
+                _generate_audio_file(name, path)
+                sounds[name] = pygame.mixer.Sound(path)
+            except Exception:
+                pass
+
+    # Nạp sẵn nhạc nền để pygame.mixer.music.play() dùng được ngay
+    music_path = paths["music"]
+    try:
+        pygame.mixer.music.load(music_path)
+    except Exception:
+        try:
+            _generate_audio_file("music", music_path)
+            pygame.mixer.music.load(music_path)
+        except Exception:
+            music_path = None
+
+    return (sounds or None), music_path

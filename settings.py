@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Cấu hình toàn cục cho game Space Invaders."""
 
-# Kích thước cửa sổ
+# Kích thước cửa sổ (độ phân giải logic, cửa sổ có thể kéo giãn / fullscreen)
 WIDTH = 1280
 HEIGHT = 960
 FPS = 60
@@ -26,10 +26,11 @@ PLAYER_Y = HEIGHT - 90          # mép trên của tàu
 PLAYER_SPEED = 480              # pixel/giây
 PLAYER_LIVES = 3
 MAX_LIVES = 5
-SHOOT_COOLDOWN = 0.30           # giây entre mỗi lần bắn thường
-RAPID_COOLDOWN = 0.12           # giây entre khi bắn nhanh
+SHOOT_COOLDOWN = 0.30           # giây giữa mỗi lần bắn thường
+RAPID_COOLDOWN = 0.12           # giây giữa mỗi lần bắn khi có bắn nhanh
 RAPID_DURATION = 8.0
 SHIELD_DURATION = 10.0
+SHIELD_BREAK_GRACE = 0.8        # giây bất tử ngắn sau khi khiên đỡ 1 phát
 
 # Đạn
 PLAYER_BULLET_W = 8
@@ -55,7 +56,7 @@ SCORE_BY_TYPE = {0: 30, 1: 20, 2: 10}
 BOSS_SCORE = 500
 UFO_SCORE_MIN = 50
 UFO_SCORE_MAX = 300
-WAVE_VICTORY = 10               # hoàn thành wave này thì chiếu màn hình chiến thắng
+WAVE_VICTORY = 10               # hoàn thành wave này thì hiện màn hình chiến thắng
 
 # Boss (xuất hiện cứ mỗi BOSS_EVERY wave)
 BOSS_EVERY = 3
@@ -67,5 +68,10 @@ POWERUP_FALL_SPEED = 220
 POWERUP_CHANCE = 0.12           # xác suất rơi khi giết một alien
 BOMB_DAMAGE_BOSS = 5
 
-# File lưu kỷ lục điểm cao nhất
+# Chữ bay (thông báo nổi phía trên tàu)
+FLOATER_DURATION = 1.4          # giây
+FLOATER_OFFSET_Y = 86           # khoảng cách từ mép trên tàu lên tâm nhãn
+FLOATER_STACK_GAP = 52          # khoảng cách dọc khi nhiều nhãn xếp chồng
+
+# File lưu kỷ lục điểm cao nhất (tự sinh khi chạy, không đưa lên git)
 HIGHSCORE_FILE = "highscore.txt"
