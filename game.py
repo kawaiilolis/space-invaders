@@ -968,7 +968,7 @@ class Game:
             "P hoặc ESC: Tạm dừng   |   M: Âm thanh   |   F11: Toàn màn hình",
             "",
             "Chặn alien không cho chúng xuống đáy màn hình!",
-            "Alien: 10-30 điểm  |  UFO hồng: 50-300 điểm  |  Boss: 500 điểm",
+            "Alien: 10-30 điểm  |  UFO: 50-300 điểm  |  Boss: 500 điểm",
             "Power-up:  R = bắn nhanh,  S = khiên,  + = thêm mạng,  B = siêu bom",
             "Cứ mỗi 3 wave có BOSS. Vượt qua wave 10 để chiến thắng.",
         ]
